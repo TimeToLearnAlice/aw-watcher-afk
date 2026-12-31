@@ -15,7 +15,7 @@ while True:
         r["front"] = ask(m._foreground_pid); T = ask(m._process_table); T = T if isinstance(T, dict) else {}
         n = lambda p: f"{T[p].name}({p}, child of {T[p].ppid})" if p in T else str(p)
         r["front"] = n(r["front"]); H = ask(m._assertions_by_pid)
-        r["holders"] = [f"{n(p)}: {a.get('AssertType')} {str(a.get('AssertName'))[:60]} level={a.get('AssertLevel')} for={a.get('AssertionOnBehalfOfPID')}" for p, l in H.items() for a in l if "isplay" in str(a.get("AssertType"))] if isinstance(H, dict) else H
+        r["holders"] = [f"{n(p)}: {a.get('AssertType')} {str(a.get('AssertName'))[:60]} level={a.get('AssertLevel')} for={a.get('AssertionOnBehalfOfPID')}" for p, l in H.items() for a in l if "isplay" in str(a.get("AssertType")) or any(w in n(p) for w in ("afari", "WebKit", "hrome", "irefox", "plugin-container"))] if isinstance(H, dict) else H
     else:
         r["screen"] = ask(m.app_keeps_display_on)
     print(json.dumps(r, default=str), flush=True); time.sleep(1)

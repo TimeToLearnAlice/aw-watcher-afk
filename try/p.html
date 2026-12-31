@@ -5,7 +5,12 @@ let now='';const $=i=>document.getElementById(i),say=t=>fetch('/say',{method:'PO
 async function go(w){for(const i of 'amsc')$(i).pause();if($('c').srcObject){$('c').srcObject.getTracks().forEach(t=>t.stop());$('c').srcObject=null}
  $('a').muted=w==='muted';$('h').textContent=w;let e='';
  try{if(w==='video'||w==='muted')await $('a').play();if(w==='picture')await $('m').play();if(w==='music')await $('s').play();
- if(w==='call'){$('c').srcObject=await navigator.mediaDevices.getUserMedia({video:true,audio:true});$('c').muted=true;await $('c').play()}}catch(x){e=' '+x.name+': '+x.message}
+ if(w==='call'){let st;try{st=await navigator.mediaDevices.getUserMedia({video:true,audio:true})}catch(x){st=standin();e=' (no camera: '+x.name+', stand-in picture and sound)'}$('c').srcObject=st;$('c').muted=true;await $('c').play()}}catch(x){e+=' '+x.name+': '+x.message}
  say(w+' started'+e);const el={video:$('a'),muted:$('a'),picture:$('m'),music:$('s'),call:$('c')}[w];if(el){const t=el.currentTime;setTimeout(()=>say(w+' after 4 s: paused='+el.paused+' moved='+(el.currentTime-t).toFixed(1)+' visible='+document.visibilityState),4000)}}
+let ac=null;
+function standin(){const k=document.createElement('canvas');k.width=640;k.height=360;const g=k.getContext('2d');let i=0;setInterval(()=>{g.fillStyle='hsl('+(i*7%360)+',60%,50%)';g.fillRect(0,0,640,360);g.fillStyle='#fff';g.font='60px sans-serif';g.fillText('call '+i++,150,200)},66);
+ const st=k.captureStream(15);if(ac){const o=ac.createOscillator(),d=ac.createMediaStreamDestination();o.connect(d);o.start();st.addTrack(d.stream.getAudioTracks()[0])}return st}
+document.addEventListener('click',()=>{if(ac)return;ac=new AudioContext();ac.resume();const r=[];for(const i of 'ams'){const v=$(i);r.push(v.play().then(()=>{if(now===''||now==='nothing')v.pause()}))}
+ Promise.allSettled(r).then(q=>say('clicked '+q.map(x=>x.status==='fulfilled'?'ok':x.reason.name).join(',')))});
 setInterval(async()=>{const w=await(await fetch('/want')).text();if(w!==now){now=w;go(w)}},300);say('loaded '+navigator.userAgent);
 </script>

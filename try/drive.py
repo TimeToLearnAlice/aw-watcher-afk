@@ -1,5 +1,5 @@
 """Real browsers play a video on GitHub's macOS and Windows machines, nobody touches the computer."""
-import glob, http.server, json, os, platform, shutil, subprocess as S, sys, tempfile, threading, time
+import glob, http.server, socketserver, json, os, platform, shutil, subprocess as S, sys, tempfile, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); OUT = os.path.join(ROOT, "try-out"); os.makedirs(OUT, exist_ok=True)
 MAC = sys.platform == "darwin"
 if sys.platform.startswith("linux"): sys.exit(0)
@@ -12,7 +12,10 @@ class Q(http.server.SimpleHTTPRequestHandler):
     def do_POST(s):
         said.append(s.rfile.read(int(s.headers["Content-Length"])).decode()); s.send_response(204); s.end_headers()
     def log_message(s, *a): pass
-threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", 8123), Q).serve_forever, daemon=True).start()
+class Srv(http.server.ThreadingHTTPServer):
+    def server_bind(s):  # without the name lookup, which makes macOS ask about devices on the local network
+        socketserver.TCPServer.server_bind(s); s.server_name, s.server_port = s.server_address[:2]
+threading.Thread(target=Srv(("127.0.0.1", 8123), Q).serve_forever, daemon=True).start()
 U = "http://localhost:8123/p.html"
 env = dict(os.environ, PYTHONPATH=ROOT, PYTHONUNBUFFERED="1")
 def sh(*c): return S.run(c, stdout=S.PIPE, stderr=S.STDOUT, timeout=60).stdout.decode(errors="replace").strip()
@@ -30,9 +33,23 @@ def start(b):
         open(d + "/user.js", "w").write("".join(f'user_pref("{k}",{v});\n' for k, v in FF.items())); a = ["-no-remote", "-profile", d, U]
     elif b == "Safari": a = []
     else: a = CH + ["--user-data-dir=" + d, U]
-    if MAC: return print(sh("open", "-a", "Safari", U) if b == "Safari" else sh("open", "-na", b, "--args", *a))
+    if MAC:  # the first start of a browser can keep `open` waiting for minutes; the page says when it is there
+        S.Popen(["open", "-a", "Safari", U] if b == "Safari" else ["open", "-na", b, "--args", *a]); return
     x = {"Firefox": r"C:\Program Files\Mozilla Firefox\firefox.exe", "Google Chrome": r"C:\Program Files\Google\Chrome\Application\chrome.exe", "Microsoft Edge": r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"}[b]
     S.Popen([x, *a])
+def direct(b):  # past Launch Services, if the page did not come
+    d = tempfile.mkdtemp(); exe = {"Firefox": "firefox"}.get(b, b)
+    if b == "Firefox": open(d + "/user.js", "w").write("".join(f'user_pref("{k}",{v});\n' for k, v in FF.items()))
+    a = ["-no-remote", "-profile", d, U] if b == "Firefox" else CH + ["--user-data-dir=" + d, U]
+    S.Popen([f"/Applications/{b}.app/Contents/MacOS/{exe}", *a], stdout=S.DEVNULL, stderr=S.DEVNULL)
+def click(x, y):
+    import Quartz as Q
+    for t in (Q.kCGEventMouseMoved, Q.kCGEventLeftMouseDown, Q.kCGEventLeftMouseUp):
+        Q.CGEventPost(Q.kCGHIDEventTap, Q.CGEventCreateMouseEvent(None, t, (x, y), Q.kCGMouseButtonLeft)); time.sleep(0.1)
+def front(b):
+    if MAC:
+        try: sh("open", "-a", b)
+        except S.TimeoutExpired: print("  could not bring the browser to the front", flush=True)
 def stop(b):
     if MAC: sh("pkill", "-x", b if b != "Firefox" else "firefox")
     else: sh("taskkill", "/F", "/T", "/IM", {"Firefox": "firefox.exe", "Google Chrome": "chrome.exe", "Microsoft Edge": "msedge.exe"}[b])
@@ -42,15 +59,27 @@ def lines(name): return open(os.path.join(OUT, name), errors="replace").read().s
 print("machine:", platform.platform(), platform.mac_ver()[0])
 only = open(os.path.join(HERE, "only")).read().split(",")
 for b in [x.strip() for x in only if MAC]:
-    k = b.split()[-1].lower(); want = "nothing"; said.clear(); print(f"\n===== {b}", flush=True); start(b)
-    t = time.time()
-    while not said and time.time() - t < 60: time.sleep(0.5)
-    print("page:", said, flush=True); time.sleep(4); p = run("probe.py", k + "-probe.txt"); time.sleep(3); marks = []
+    k = b.split()[-1].lower(); want = "nothing"; said.clear(); print(f"\n===== {b}", flush=True)
+    if b != "Safari": print("quarantine off:", sh("sudo", "-n", "xattr", "-dr", "com.apple.quarantine", f"/Applications/{b}.app")[:300] or "ok", flush=True)
+    start(b)
+    for tries in (120, 120):
+        t = time.time()
+        while not said and time.time() - t < tries: time.sleep(0.5)
+        if said: break
+        shot(k + "-no-page"); print("  no page yet, started directly", flush=True)
+        if b != "Safari": direct(b)
+    print("page:", said, flush=True)
+    if not said: shot(k + "-gave-up"); stop(b); continue
+    time.sleep(6)
+    for i in range(4):  # one real click, as a person gives before a video with sound
+        if any("clicked" in x for x in said): break
+        front(b); time.sleep(1.5); click(800, 250); time.sleep(1.5)
+    shot(k + "-clicked"); print("click:", [x for x in said if "click" in x], flush=True); time.sleep(3); p = run("probe.py", k + "-probe.txt"); time.sleep(3); marks = []
     for ph in ["nothing", "video", "pause", "muted", "pause", "picture", "music", "call", "video+other app in front", "pause"]:
-        want = ph.split("+")[0]; n = len(said); time.sleep(1.5)
+        want = ph.split("+")[0]; n = len(said); front(b); time.sleep(1.5)
         if "+" in ph: sh("open", "-a", "TextEdit") if MAC else S.Popen(["notepad.exe"])
         a = time.time() + 1.5; time.sleep(8); marks.append((ph, a, time.time(), said[n:]))
-        if ph in ("video", "call", "video+other app in front"): shot(k + "-" + want + ("-behind" if "+" in ph else ""))
+        if ph in ("video", "muted", "call", "video+other app in front"): shot(k + "-" + want + ("-behind" if "+" in ph else ""))
         if "+" in ph: (sh("pkill", "-x", "TextEdit"), sh("open", "-a", b)) if MAC else sh("taskkill", "/F", "/IM", "notepad.exe")
     p.kill(); p.wait(); R = []
     for l in lines(k + "-probe.txt"):
@@ -60,7 +89,7 @@ for b in [x.strip() for x in only if MAC]:
         s = [r for r in R if a <= r["t"] <= z]; x = s[-1] if s else {}
         print(f"  {ph:26} screen {sum(r['screen'] is True for r in s)}/{len(s)}  mic {sum(r['mic'] is True for r in s)}/{len(s)}  idle={x.get('idle')} locked={x.get('locked')} console={x.get('console')} front={x.get('front')} err={[r[q] for r in s[-1:] for q in ('screen', 'mic') if not isinstance(r[q], bool)]}\n      page: {sd}\n      holders: {x.get('holders')}", flush=True)
     # The whole watcher, AFK after 8 seconds, with the switch and without
-    want = "pause"; time.sleep(12); W = [run("watch.py", f"{k}-watch-{o}.txt", o) for o in ("on", "off")]; time.sleep(12); T = []
+    want = "pause"; time.sleep(12); W = [run("watch.py", f"{k}-watch-{o}.txt", o) for o in ("on", "off")]; time.sleep(6); front(b); time.sleep(6); T = []
     for ph, d in (("video", 25), ("pause", 18), ("video", 12), ("pause", 14)): want = ph; T.append((time.time(), ph)); time.sleep(d)
     for w in W: w.kill(); w.wait()
     z = T[0][0]; print("  whole watcher, seconds from the first play:", [(round(t - z, 1), ph) for t, ph in T])
