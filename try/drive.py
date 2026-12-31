@@ -40,7 +40,8 @@ def run(script, name, *a):
     f = open(os.path.join(OUT, name), "w"); return S.Popen([sys.executable, os.path.join(HERE, script), *a], env=env, stdout=f, stderr=S.STDOUT)
 def lines(name): return open(os.path.join(OUT, name), errors="replace").read().splitlines()
 print("machine:", platform.platform(), platform.mac_ver()[0])
-for b in (["Safari", "Google Chrome", "Firefox"] if MAC else ["Google Chrome", "Microsoft Edge", "Firefox"]):
+only = open(os.path.join(HERE, "only")).read().split(",")
+for b in [x.strip() for x in only if MAC]:
     k = b.split()[-1].lower(); want = "nothing"; said.clear(); print(f"\n===== {b}", flush=True); start(b)
     t = time.time()
     while not said and time.time() - t < 60: time.sleep(0.5)
