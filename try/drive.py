@@ -60,7 +60,7 @@ print("machine:", platform.platform(), platform.mac_ver()[0])
 only = open(os.path.join(HERE, "only")).read().split(",")
 for b in [x.strip() for x in only if MAC]:
     k = b.split()[-1].lower(); want = "nothing"; said.clear(); print(f"\n===== {b}", flush=True)
-    if b != "Safari": print("quarantine off:", sh("sudo", "-n", "xattr", "-dr", "com.apple.quarantine", f"/Applications/{b}.app")[:300] or "ok", flush=True)
+    if b != "Safari": print("quarantine off:", sh("sudo", "-n", "/usr/bin/xattr", "-dr", "com.apple.quarantine", f"/Applications/{b}.app")[:300] or "ok", flush=True)
     start(b)
     for tries in (120, 120):
         t = time.time()
