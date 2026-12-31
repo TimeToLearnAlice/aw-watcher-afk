@@ -56,6 +56,9 @@ def stop(b):
 def run(script, name, *a):
     f = open(os.path.join(OUT, name), "w"); return S.Popen([sys.executable, os.path.join(HERE, script), *a], env=env, stdout=f, stderr=S.STDOUT)
 def lines(name): return open(os.path.join(OUT, name), errors="replace").read().splitlines()
+def ready(name):
+    t = time.time()
+    while not lines(name) and time.time() - t < 40: time.sleep(0.5)
 print("machine:", platform.platform(), platform.mac_ver()[0])
 only = open(os.path.join(HERE, "only")).read().split(",")
 for b in [x.strip() for x in only if MAC]:
@@ -74,13 +77,20 @@ for b in [x.strip() for x in only if MAC]:
     for i in range(4):  # one real click, as a person gives before a video with sound
         if any("clicked" in x for x in said): break
         front(b); time.sleep(1.5); click(800, 250); time.sleep(1.5)
-    shot(k + "-clicked"); print("click:", [x for x in said if "click" in x], flush=True); time.sleep(3); p = run("probe.py", k + "-probe.txt"); time.sleep(3); marks = []
-    for ph in ["nothing", "video", "pause", "muted", "pause", "picture", "music", "call", "video+other app in front", "pause"]:
+    shot(k + "-clicked"); print("click:", [x for x in said if "click" in x], flush=True); time.sleep(3); p = run("probe.py", k + "-probe.txt"); ready(k + "-probe.txt"); marks = []
+    def step(ph):
+        global want
         want = ph.split("+")[0]; n = len(said); front(b); time.sleep(1.5)
         if "+" in ph: sh("open", "-a", "TextEdit") if MAC else S.Popen(["notepad.exe"])
         a = time.time() + 1.5; time.sleep(8); marks.append((ph, a, time.time(), said[n:]))
         if ph in ("video", "muted", "call", "video+other app in front"): shot(k + "-" + want + ("-behind" if "+" in ph else ""))
         if "+" in ph: (sh("pkill", "-x", "TextEdit"), sh("open", "-a", b)) if MAC else sh("taskkill", "/F", "/IM", "notepad.exe")
+    for ph in ["nothing", "video", "pause", "muted", "pause", "picture", "music", "video+other app in front", "pause"]: step(ph)
+    # The whole watcher, AFK after 8 seconds, with the switch and without. Before the call: macOS may ask about the microphone then, and that question stays in front
+    want = "pause"; time.sleep(12); W = [run("watch.py", f"{k}-watch-{o}.txt", o) for o in ("on", "off")]; [ready(f"{k}-watch-{o}.txt") for o in ("on", "off")]; front(b); time.sleep(10); T = []
+    for ph, d in (("video", 25), ("pause", 18), ("video", 12), ("pause", 14)): want = ph; T.append((time.time(), ph)); time.sleep(d)
+    for w in W: w.kill(); w.wait()
+    step("call"); step("pause")
     p.kill(); p.wait(); R = []
     for l in lines(k + "-probe.txt"):
         try: R.append(json.loads(l))
@@ -88,10 +98,6 @@ for b in [x.strip() for x in only if MAC]:
     for ph, a, z, sd in marks:
         s = [r for r in R if a <= r["t"] <= z]; x = s[-1] if s else {}
         print(f"  {ph:26} screen {sum(r['screen'] is True for r in s)}/{len(s)}  mic {sum(r['mic'] is True for r in s)}/{len(s)}  idle={x.get('idle')} locked={x.get('locked')} console={x.get('console')} front={x.get('front')} err={[r[q] for r in s[-1:] for q in ('screen', 'mic') if not isinstance(r[q], bool)]}\n      page: {sd}\n      holders: {x.get('holders')}", flush=True)
-    # The whole watcher, AFK after 8 seconds, with the switch and without
-    want = "pause"; time.sleep(12); W = [run("watch.py", f"{k}-watch-{o}.txt", o) for o in ("on", "off")]; time.sleep(6); front(b); time.sleep(6); T = []
-    for ph, d in (("video", 25), ("pause", 18), ("video", 12), ("pause", 14)): want = ph; T.append((time.time(), ph)); time.sleep(d)
-    for w in W: w.kill(); w.wait()
     z = T[0][0]; print("  whole watcher, seconds from the first play:", [(round(t - z, 1), ph) for t, ph in T])
     for o in ("on", "off"):
         print(f"   switch {o}:")
