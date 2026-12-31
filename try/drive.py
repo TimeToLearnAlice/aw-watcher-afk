@@ -82,15 +82,15 @@ for b in [x.strip() for x in only if MAC]:
         global want
         want = ph.split("+")[0]; n = len(said); front(b); time.sleep(1.5)
         if "+" in ph: sh("open", "-a", "TextEdit") if MAC else S.Popen(["notepad.exe"])
-        a = time.time() + 1.5; time.sleep(8); marks.append((ph, a, time.time(), said[n:]))
-        if ph in ("video", "muted", "call", "video+other app in front"): shot(k + "-" + want + ("-behind" if "+" in ph else ""))
+        a = time.time() + 1.5; time.sleep(16 if ph == "remote" else 8); marks.append((ph, a, time.time(), said[n:]))
+        if ph in ("video", "muted", "call", "loop", "remote", "video+other app in front"): shot(k + "-" + want + ("-behind" if "+" in ph else ""))
         if "+" in ph: (sh("pkill", "-x", "TextEdit"), sh("open", "-a", b)) if MAC else sh("taskkill", "/F", "/IM", "notepad.exe")
     for ph in ["nothing", "video", "pause", "muted", "pause", "picture", "music", "video+other app in front", "pause"]: step(ph)
     # The whole watcher, AFK after 8 seconds, with the switch and without. Before the call: macOS may ask about the microphone then, and that question stays in front
     want = "pause"; time.sleep(12); W = [run("watch.py", f"{k}-watch-{o}.txt", o) for o in ("on", "off")]; [ready(f"{k}-watch-{o}.txt") for o in ("on", "off")]; front(b); time.sleep(10); T = []
     for ph, d in (("video", 25), ("pause", 18), ("video", 12), ("pause", 14)): want = ph; T.append((time.time(), ph)); time.sleep(d)
     for w in W: w.kill(); w.wait()
-    step("call"); step("pause")
+    for ph in ["loop", "pause", "remote", "pause", "call", "pause"]: step(ph)
     p.kill(); p.wait(); R = []
     for l in lines(k + "-probe.txt"):
         try: R.append(json.loads(l))
