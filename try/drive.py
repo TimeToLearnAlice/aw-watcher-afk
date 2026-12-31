@@ -30,9 +30,14 @@ def start(b):
         open(d + "/user.js", "w").write("".join(f'user_pref("{k}",{v});\n' for k, v in FF.items())); a = ["-no-remote", "-profile", d, U]
     elif b == "Safari": a = []
     else: a = CH + ["--user-data-dir=" + d, U]
-    if MAC: return print(sh("open", "-a", "Safari", U) if b == "Safari" else sh("open", "-na", b, "--args", *a))
+    if MAC:  # the first start of a browser can keep `open` waiting for minutes; the page says when it is there
+        S.Popen(["open", "-a", "Safari", U] if b == "Safari" else ["open", "-na", b, "--args", *a]); return
     x = {"Firefox": r"C:\Program Files\Mozilla Firefox\firefox.exe", "Google Chrome": r"C:\Program Files\Google\Chrome\Application\chrome.exe", "Microsoft Edge": r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"}[b]
     S.Popen([x, *a])
+def front(b):
+    if MAC:
+        try: sh("open", "-a", b)
+        except S.TimeoutExpired: print("  could not bring the browser to the front", flush=True)
 def stop(b):
     if MAC: sh("pkill", "-x", b if b != "Firefox" else "firefox")
     else: sh("taskkill", "/F", "/T", "/IM", {"Firefox": "firefox.exe", "Google Chrome": "chrome.exe", "Microsoft Edge": "msedge.exe"}[b])
@@ -44,10 +49,10 @@ only = open(os.path.join(HERE, "only")).read().split(",")
 for b in [x.strip() for x in only if MAC]:
     k = b.split()[-1].lower(); want = "nothing"; said.clear(); print(f"\n===== {b}", flush=True); start(b)
     t = time.time()
-    while not said and time.time() - t < 60: time.sleep(0.5)
+    while not said and time.time() - t < 300: time.sleep(0.5)
     print("page:", said, flush=True); time.sleep(4); p = run("probe.py", k + "-probe.txt"); time.sleep(3); marks = []
     for ph in ["nothing", "video", "pause", "muted", "pause", "picture", "music", "call", "video+other app in front", "pause"]:
-        want = ph.split("+")[0]; n = len(said); time.sleep(1.5)
+        want = ph.split("+")[0]; n = len(said); front(b); time.sleep(1.5)
         if "+" in ph: sh("open", "-a", "TextEdit") if MAC else S.Popen(["notepad.exe"])
         a = time.time() + 1.5; time.sleep(8); marks.append((ph, a, time.time(), said[n:]))
         if ph in ("video", "call", "video+other app in front"): shot(k + "-" + want + ("-behind" if "+" in ph else ""))
@@ -60,7 +65,7 @@ for b in [x.strip() for x in only if MAC]:
         s = [r for r in R if a <= r["t"] <= z]; x = s[-1] if s else {}
         print(f"  {ph:26} screen {sum(r['screen'] is True for r in s)}/{len(s)}  mic {sum(r['mic'] is True for r in s)}/{len(s)}  idle={x.get('idle')} locked={x.get('locked')} console={x.get('console')} front={x.get('front')} err={[r[q] for r in s[-1:] for q in ('screen', 'mic') if not isinstance(r[q], bool)]}\n      page: {sd}\n      holders: {x.get('holders')}", flush=True)
     # The whole watcher, AFK after 8 seconds, with the switch and without
-    want = "pause"; time.sleep(12); W = [run("watch.py", f"{k}-watch-{o}.txt", o) for o in ("on", "off")]; time.sleep(12); T = []
+    want = "pause"; time.sleep(12); W = [run("watch.py", f"{k}-watch-{o}.txt", o) for o in ("on", "off")]; time.sleep(6); front(b); time.sleep(6); T = []
     for ph, d in (("video", 25), ("pause", 18), ("video", 12), ("pause", 14)): want = ph; T.append((time.time(), ph)); time.sleep(d)
     for w in W: w.kill(); w.wait()
     z = T[0][0]; print("  whole watcher, seconds from the first play:", [(round(t - z, 1), ph) for t, ph in T])
