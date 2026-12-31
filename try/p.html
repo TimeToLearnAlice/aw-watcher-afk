@@ -1,0 +1,11 @@
+<!doctype html><title>trial page</title><h1 id=h>trial page</h1>
+<video id=a src=a.webm width=640 loop playsinline></video><video id=m src=m.webm width=320 loop muted playsinline></video><audio id=s src=s.webm loop></audio><video id=c width=480 playsinline></video>
+<script>
+let now='';const $=i=>document.getElementById(i),say=t=>fetch('/say',{method:'POST',body:t}).catch(()=>{});
+async function go(w){for(const i of 'amsc')$(i).pause();if($('c').srcObject){$('c').srcObject.getTracks().forEach(t=>t.stop());$('c').srcObject=null}
+ $('a').muted=w==='muted';$('h').textContent=w;let e='';
+ try{if(w==='video'||w==='muted')await $('a').play();if(w==='picture')await $('m').play();if(w==='music')await $('s').play();
+ if(w==='call'){$('c').srcObject=await navigator.mediaDevices.getUserMedia({video:true,audio:true});$('c').muted=true;await $('c').play()}}catch(x){e=' '+x.name+': '+x.message}
+ say(w+' started'+e);const el={video:$('a'),muted:$('a'),picture:$('m'),music:$('s'),call:$('c')}[w];if(el){const t=el.currentTime;setTimeout(()=>say(w+' after 4 s: paused='+el.paused+' moved='+(el.currentTime-t).toFixed(1)+' visible='+document.visibilityState),4000)}}
+setInterval(async()=>{const w=await(await fetch('/want')).text();if(w!==now){now=w;go(w)}},300);say('loaded '+navigator.userAgent);
+</script>
